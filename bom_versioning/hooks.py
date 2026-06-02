@@ -43,7 +43,7 @@ app_license = "mit"
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
-# doctype_js = {"doctype" : "public/js/doctype.js"}
+doctype_js = {"Quotation": "public/js/quotation/quotation.js", "BOM": "public/js/bom/bom.js"}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
@@ -138,13 +138,18 @@ app_license = "mit"
 # ---------------
 # Hook on document methods and events
 
-# doc_events = {
-# 	"*": {
-# 		"on_update": "method",
-# 		"on_cancel": "method",
-# 		"on_trash": "method"
-# 	}
-# }
+doc_events = {
+	"BOM": {
+		"validate": "bom_versioning.bom_utils.validate_bom",
+	},
+	"Quotation": {
+		"on_submit": [
+			"bom_versioning.overrides.quotation.quotation.validate_items",
+			# "bom_versioning.overrides.quotation.quotation.add_boms"
+		],
+		"before_submit": "bom_versioning.overrides.quotation.quotation.add_boms",
+	},
+}
 
 # Scheduled Tasks
 # ---------------
@@ -176,23 +181,19 @@ app_license = "mit"
 # ------------------------------
 #
 # Specify custom mixins to extend the standard doctype controller.
-# extend_doctype_class = {
-# 	"Task": "bom_versioning.custom.task.CustomTaskMixin"
-# }
+extend_doctype_class = {"BOM": "bom_versioning.overrides.bom.bom.CustomBOM"}
 
 # Overriding Methods
 # ------------------------------
 #
 # override_whitelisted_methods = {
-# 	"frappe.desk.doctype.event.event.get_events": "bom_versioning.event.get_events"
+# 	"erpnext.manufacturing.doctype.bom.bom.update_cost": "bom_versioning.bom_utils.update_cost"
 # }
 #
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,
 # along with any modifications made in other Frappe apps
-# override_doctype_dashboards = {
-# 	"Task": "bom_versioning.task.get_dashboard_data"
-# }
+override_doctype_dashboards = {"Quotation": "bom_versioning.overrides.quotation.quotation_dashboard.get_data"}
 
 # exempt linked doctypes from being automatically cancelled
 #
@@ -255,4 +256,4 @@ app_license = "mit"
 # ------------
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
-
+fixtures = [{"dt": "Custom Field", "filters": [["module", "=", "BOM Versioning"]]}]
