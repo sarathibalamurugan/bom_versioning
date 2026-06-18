@@ -9,6 +9,8 @@ from frappe import _
 from frappe.utils import flt, get_link_to_form, now
 from openpyxl.styles import Alignment, Border, Font, Side
 
+from bom_versioning.bom_exporter import export_boms
+
 
 class CustomBOM(BOM):
 	def validate(self):
@@ -20,6 +22,7 @@ class CustomBOM(BOM):
 			frappe.throw(_("Set the Template value"))
 		self.update_quotation_rate()
 		self.check_version()
+		self.create_subassembly_boms()
 		super().on_submit()
 
 	def calculate_cost(self, save_updates=False, update_hour_rate=False):
@@ -142,6 +145,43 @@ class CustomBOM(BOM):
 					)
 				)
 
+	def create_subassembly_boms(self):
+		created = 0
+		for item in self.items:
+			if item.custom_create_bom_for_item and not item.bom_no:
+				frappe.throw(
+					_("There is no BOM for the item {0} to create sub-assembly BOM Version").format(
+						item.item_code
+					)
+				)
+		for item in self.items:
+			if item.bom_no and item.custom_create_bom_for_item:
+				create_version(
+					doc=item.bom_no,
+					customer=self.custom_customer,
+					quotation=self.custom_quotation,
+					is_subassembly=True,
+					parent_bom=self.name,
+				)
+				created += 1
+		if created > 0:
+			frappe.msgprint(_("{0} Sub-assembly BOM Versions created").format(created))
+
+	@frappe.whitelist()
+	def update_cost(self, update_parent=True, from_child_bom=False, update_hour_rate=True, save=True):
+		super().update_cost(
+			update_parent=update_parent,
+			from_child_bom=from_child_bom,
+			update_hour_rate=update_hour_rate,
+			save=save,
+		)
+		if self.custom_type == "Version":
+			quotation_item = frappe.db.get_value(
+				"Quotation Item", {"item_code": self.item, "parent": self.custom_quotation}, "name"
+			)
+			if quotation_item:
+				frappe.set_value("Quotation Item", quotation_item, "rate", self.total_cost)
+
 
 @frappe.whitelist()
 def create_bom_version(items=None, customer=None, quotation=None, method=None):
@@ -189,7 +229,7 @@ def create_bom_version_lifo(items=None, quotation=None, customer=None, method=No
 		)
 		if not exist:
 			frappe.throw(
-				_(f"There is no previous BOM Version For the item {0}").format(
+				_("There is no previous BOM Version For the item {0}").format(
 					get_link_to_form(item.get("item_code"))
 				)
 			)
@@ -209,7 +249,7 @@ def create_bom_version_lifo(items=None, quotation=None, customer=None, method=No
 	return True
 
 
-def create_version(doc=None, customer=None, quotation=None):
+def create_version(doc=None, customer=None, quotation=None, is_subassembly=False, parent_bom=None):
 	bom = frappe.get_doc("BOM", doc)
 	new_bom = frappe.copy_doc(bom)
 	new_bom.custom_type = "Version"
@@ -226,6 +266,11 @@ def create_version(doc=None, customer=None, quotation=None):
 		if df.no_copy:
 			new_bom.set(df.fieldname, bom.get(df.fieldname))
 	new_bom.insert()
+
+	if is_subassembly:
+		frappe.db.set_value(
+			"BOM Item", frappe.db.get_value("BOM Item", {"bom_no": bom.name}), "bom_no", new_bom.name
+		)
 
 
 @frappe.whitelist()
@@ -244,86 +289,88 @@ def create_template_bom(item_code=None, method=None):
 # def validate_bom(doc, method=None):
 
 
-@frappe.whitelist()
-def export_multiple_boms(bom_list):
-	import json
+# @frappe.whitelist()
+# def export_multiple_boms(bom_list):
+# 	import json
 
-	bom_list = json.loads(bom_list)
+# 	bom_list = json.loads(bom_list)
 
-	wb = openpyxl.Workbook()
-	ws = wb.active
-	ws.title = "All BOMs"
+# 	export_boms(boms=bom_list, method=None)
 
-	current_row = 1  # tracks where to start each BOM
+# 	# wb = openpyxl.Workbook()
+# 	# ws = wb.active
+# 	# ws.title = "All BOMs"
 
-	for bom_name in bom_list:
-		doc = frappe.get_doc("BOM", bom_name)
-		current_row = write_bom_to_sheet(ws, doc, start_row=current_row)
-		current_row += 3  # gap between BOMs
+# 	# current_row = 1  # tracks where to start each BOM
 
-	# ✅ Save to memory buffer instead of disk
-	buffer = BytesIO()
-	wb.save(buffer)
-	buffer.seek(0)
+# 	# for bom_name in bom_list:
+# 	# 	doc = frappe.get_doc("BOM", bom_name)
+# 	# 	current_row = write_bom_to_sheet(ws, doc, start_row=current_row)
+# 	# 	current_row += 3  # gap between BOMs
 
-	# ✅ Return as base64
-	encoded = base64.b64encode(buffer.read()).decode("utf-8")
-	return encoded
+# 	# # ✅ Save to memory buffer instead of disk
+# 	# buffer = BytesIO()
+# 	# wb.save(buffer)
+# 	# buffer.seek(0)
+
+# 	# # ✅ Return as base64
+# 	# encoded = base64.b64encode(buffer.read()).decode("utf-8")
+# 	# return encoded
 
 
-def write_bom_to_sheet(ws, doc, start_row=1):
-	bold = Font(bold=True)
+# def write_bom_to_sheet(ws, doc, start_row=1):
+# 	bold = Font(bold=True)
 
-	# Title
-	ws.cell(row=start_row, column=2, value="Bill Of Materials Tool").font = Font(bold=True, size=14)
+# 	# Title
+# 	ws.cell(row=start_row, column=2, value="Bill Of Materials Tool").font = Font(bold=True, size=14)
 
-	# Product Info
-	ws.cell(row=start_row + 2, column=3, value="Product Name")
-	ws.cell(row=start_row + 2, column=4, value=doc.item_name)
+# 	# Product Info
+# 	ws.cell(row=start_row + 2, column=3, value="Product Name")
+# 	ws.cell(row=start_row + 2, column=4, value=doc.item_name)
 
-	ws.cell(row=start_row + 3, column=3, value="Description")
-	ws.cell(row=start_row + 3, column=4, value=doc.description or "-")
+# 	ws.cell(row=start_row + 3, column=3, value="Description")
+# 	ws.cell(row=start_row + 3, column=4, value=doc.description or "-")
 
-	ws.cell(row=start_row + 4, column=3, value="Item Code")
-	ws.cell(row=start_row + 4, column=4, value=doc.item)
+# 	ws.cell(row=start_row + 4, column=3, value="Item Code")
+# 	ws.cell(row=start_row + 4, column=4, value=doc.item)
 
-	ws.cell(row=start_row + 5, column=3, value="Item Short Code")
-	ws.cell(row=start_row + 5, column=4, value=doc.custom_item_short_code or "")
+# 	ws.cell(row=start_row + 5, column=3, value="Item Short Code")
+# 	ws.cell(row=start_row + 5, column=4, value=doc.custom_item_short_code or "")
 
-	# Column Headers
-	headers = ["Sr No", "Item Group", "Name", "Description", "Unit", "Quantity", "Cost / Unit", "Amount"]
-	header_row = start_row + 7
-	for col, h in enumerate(headers, start=2):
-		ws.cell(row=header_row, column=col, value=h).font = bold
+# 	# Column Headers
+# 	headers = ["Sr No", "Item Group", "Name", "Description", "Unit", "Quantity", "Cost / Unit", "Amount"]
+# 	header_row = start_row + 7
+# 	for col, h in enumerate(headers, start=2):
+# 		ws.cell(row=header_row, column=col, value=h).font = bold
 
-	# BOM Items
-	row = header_row + 1
-	for i, item in enumerate(doc.items, start=1):
-		ws.cell(row=row, column=2, value=i)
-		ws.cell(row=row, column=3, value=item.item_group)
-		ws.cell(row=row, column=4, value=item.item_name)
-		ws.cell(row=row, column=5, value=item.description)
-		ws.cell(row=row, column=6, value=item.uom)
-		ws.cell(row=row, column=7, value=item.qty)
-		ws.cell(row=row, column=8, value=item.rate)
-		ws.cell(row=row, column=9, value=item.amount)
-		row += 1
+# 	# BOM Items
+# 	row = header_row + 1
+# 	for i, item in enumerate(doc.items, start=1):
+# 		ws.cell(row=row, column=2, value=i)
+# 		ws.cell(row=row, column=3, value=item.item_group)
+# 		ws.cell(row=row, column=4, value=item.item_name)
+# 		ws.cell(row=row, column=5, value=item.description)
+# 		ws.cell(row=row, column=6, value=item.uom)
+# 		ws.cell(row=row, column=7, value=item.qty)
+# 		ws.cell(row=row, column=8, value=item.rate)
+# 		ws.cell(row=row, column=9, value=item.amount)
+# 		row += 1
 
-	# OH Rows
-	oh_items = [
-		("Inward and Outward Transport Charges", doc.custom_transport_cost_percentage),
-		("Rejection", doc.custom_rejection_percentage),
-		("Administrative Expenses & Margin", doc.custom_admin_percentage),
-	]
-	for label, pct in oh_items:
-		ws.cell(row=row, column=4, value=label)
-		ws.cell(row=row, column=9, value=round((pct / 100) * doc.total_cost, 4))
-		ws.cell(row=row, column=10, value=f"{pct}%")
-		row += 1
+# 	# OH Rows
+# 	oh_items = [
+# 		("Inward and Outward Transport Charges", doc.custom_transport_cost_percentage),
+# 		("Rejection", doc.custom_rejection_percentage),
+# 		("Administrative Expenses & Margin", doc.custom_admin_percentage),
+# 	]
+# 	for label, pct in oh_items:
+# 		ws.cell(row=row, column=4, value=label)
+# 		ws.cell(row=row, column=9, value=round((pct / 100) * doc.total_cost, 4))
+# 		ws.cell(row=row, column=10, value=f"{pct}%")
+# 		row += 1
 
-	# Total
-	ws.cell(row=row, column=3, value="Total").font = bold
-	ws.cell(row=row, column=9, value=doc.total_cost).font = bold
-	row += 1
+# 	# Total
+# 	ws.cell(row=row, column=3, value="Total").font = bold
+# 	ws.cell(row=row, column=9, value=doc.total_cost).font = bold
+# 	row += 1
 
-	return row  # returns next available row for stacking
+# 	return row  # returns next available row for stacking

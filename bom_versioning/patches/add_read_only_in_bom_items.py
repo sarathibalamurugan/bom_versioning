@@ -40,6 +40,3 @@ def execute():
 				"value": new_value,
 			}
 		).insert(ignore_permissions=True)
-
-	frappe.db.commit()
-	frappe.clear_cache(doctype=doc_type)

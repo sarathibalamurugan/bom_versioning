@@ -26,3 +26,18 @@ cur_frm.cscript.rate = function (doc, cdt, cdn) {
 		erpnext.bom.calculate_total(doc);
 	}
 };
+
+frappe.ui.form.on("BOM Item", {
+	bom_no: function (frm, cdt, cdn) {
+		let row = locals[cdt][cdn];
+		if (row.bom_no) {
+			frappe.model.set_value(cdt, cdn, "custom_create_bom_for_item", 1);
+		}
+	},
+	setup: function (frm, cdt, cdn) {
+		let row = locals[cdt][cdn];
+		if (row.bom_no) {
+			frappe.model.set_value(cdt, cdn, "custom_create_bom_for_item", 1);
+		}
+	},
+});

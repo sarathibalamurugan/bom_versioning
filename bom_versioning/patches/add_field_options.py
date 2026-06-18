@@ -34,4 +34,3 @@ def execute():
 				"value": "\n".join(updated_options),
 			}
 		).insert()
-	frappe.clear_cache(doctype=doc_type)

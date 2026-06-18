@@ -43,7 +43,11 @@ app_license = "mit"
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
-doctype_js = {"Quotation": "public/js/quotation/quotation.js", "BOM": "public/js/bom/bom.js"}
+doctype_js = {
+	"Quotation": "public/js/quotation/quotation.js",
+	"BOM": "public/js/bom/bom.js",
+	"BOM Item": "public/js/bom/bom.js",
+}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
@@ -256,4 +260,3 @@ override_doctype_dashboards = {"Quotation": "bom_versioning.overrides.quotation.
 # ------------
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
-fixtures = [{"dt": "Custom Field", "filters": [["module", "=", "BOM Versioning"]]}]

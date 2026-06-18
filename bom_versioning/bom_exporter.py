@@ -44,7 +44,7 @@ class BOMExporter(Exporter):
 		# ── Product Info
 		info = [
 			("Product Name", doc.item_name),
-			("Description", frappe.utils.strip_html(doc.description) or "-"),
+			("Description", frappe.utils.strip_html(doc.description or "") or "-"),
 			("Item Code", doc.item),
 			("Item Short Code", getattr(doc, "custom_item_short_code", "")),
 			("Date", doc.custom_quotationed_date),  # quotationed date
